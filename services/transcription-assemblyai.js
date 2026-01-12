@@ -103,14 +103,15 @@ async function transcribe(audioPath) {
     }
     console.log('  ✅ Audio uploaded');
 
-    // Start transcription with language detection
-    console.log('  → Starting transcription with language detection...');
+    // Start transcription with language detection and speaker diarization
+    console.log('  → Starting transcription with language detection and speaker diarization...');
     const transcriptResponse = await retryRequest(() =>
       axios.post(
         ASSEMBLYAI_TRANSCRIPT_URL,
         {
           audio_url: uploadUrl,
-          language_detection: true
+          language_detection: true,
+          speaker_labels: true // Enable speaker diarization
         },
         {
           headers: {
@@ -195,16 +196,61 @@ async function transcribe(audioPath) {
       )
     );
 
-    const transcriptText = finalResponse.data.text;
+    // Check if response is valid
+    if (!finalResponse || !finalResponse.data) {
+      throw new Error('Invalid response from AssemblyAI API');
+    }
+
+    // Handle case where response might be a string instead of JSON
+    let responseData = finalResponse.data;
+    if (typeof responseData === 'string') {
+      try {
+        responseData = JSON.parse(responseData);
+      } catch (e) {
+        console.log('Transcript is not JSON, treating as plain text');
+        // If it's just text, create a simple response object
+        responseData = { text: responseData };
+      }
+    }
+
+    const transcriptText = responseData.text;
     if (!transcriptText || transcriptText.trim().length === 0) {
       throw new Error('No transcript text in response from AssemblyAI');
     }
 
-    const detectedLanguage = finalResponse.data.language_code || 'en';
-    console.log(`✅ Transcription completed! Detected language: ${detectedLanguage}`);
+    const detectedLanguage = responseData.language_code || 'en';
+    
+    // Get segments with speaker labels
+    // AssemblyAI returns 'utterances' array when speaker_labels is enabled
+    const utterances = responseData.utterances || [];
+    
+    // Map speaker labels to readable names (A, B, C -> Agent, Customer, etc.)
+    const speakerMap = {};
+    if (utterances.length > 0) {
+      const uniqueSpeakers = [...new Set(utterances.map(u => u.speaker))].sort();
+      // First speaker is typically Agent, second is Customer/Lead
+      uniqueSpeakers.forEach((speaker, idx) => {
+        speakerMap[speaker] = idx === 0 ? 'Agent' : 'Customer';
+      });
+    }
+    
+    // Format segments for storage
+    // AssemblyAI returns start/end in milliseconds, convert to seconds
+    const formattedSegments = utterances.map(utterance => ({
+      speaker: speakerMap[utterance.speaker] || `Speaker ${utterance.speaker}`,
+      text: utterance.text || '',
+      start: Math.round((utterance.start || 0) / 1000), // Convert ms to seconds
+      end: Math.round((utterance.end || 0) / 1000),
+      confidence: utterance.confidence
+    }));
+    
+    console.log(`✅ Transcription completed! Detected language: ${detectedLanguage}, ${formattedSegments.length} segments with ${Object.keys(speakerMap).length} speakers`);
+    
     return {
       text: transcriptText.trim(),
-      language: detectedLanguage
+      language: detectedLanguage,
+      segments: formattedSegments,
+      speakerMap: speakerMap
     };
     
   } catch (error) {
