@@ -99,7 +99,6 @@ async function processCall(callId, filePath) {
     console.log('  → Transcribing...');
     const transcriptData = await transcribe(filePath);
     
-    // Store transcript as JSON with segments and plain text
     const transcriptJson = JSON.stringify({
       text: transcriptData.text,
       segments: transcriptData.segments || [],

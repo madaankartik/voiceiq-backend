@@ -61,7 +61,6 @@ router.get('/:id', authMiddleware, async (req, res) => {
 
     if (call.summary) {
       try {
-        // PostgreSQL JSONB is already parsed, but if it's a string, parse it
         if (typeof call.summary === 'string') {
           call.summary = JSON.parse(call.summary);
         }
@@ -70,15 +69,13 @@ router.get('/:id', authMiddleware, async (req, res) => {
       }
     }
 
-    // Parse transcript JSON if it exists
     if (call.transcript) {
       try {
         if (typeof call.transcript === 'string') {
           const parsed = JSON.parse(call.transcript);
-          call.transcript = parsed; // Store parsed object
+          call.transcript = parsed;
         }
       } catch (e) {
-        // If parsing fails, it's plain text - keep as is
         console.warn('Transcript is not JSON, treating as plain text');
       }
     }

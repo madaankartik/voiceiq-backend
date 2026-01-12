@@ -20,16 +20,13 @@ router.post('/signup', async (req, res) => {
       return res.status(400).json({ error: 'Password must be at least 6 characters' });
     }
 
-    // Check if user exists
     const existingUsers = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     if (existingUsers.rows.length > 0) {
       return res.status(400).json({ error: 'User already exists with this email' });
     }
 
-    // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // Create user
     const result = await db.query(
       'INSERT INTO users (email, password, name) VALUES ($1, $2, $3) RETURNING id',
       [email, hashedPassword, name || null]
@@ -37,10 +34,8 @@ router.post('/signup', async (req, res) => {
 
     const userId = result.rows[0].id;
 
-    // Generate JWT token
     const token = jwt.sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
-    // Get user info
     const users = await db.query('SELECT id, email, name FROM users WHERE id = $1', [userId]);
     const user = users.rows[0];
 
@@ -64,7 +59,6 @@ router.post('/login', async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    // Find user
     const users = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     if (users.rows.length === 0) {
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -72,13 +66,11 @@ router.post('/login', async (req, res) => {
 
     const user = users.rows[0];
 
-    // Check password
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    // Generate JWT token
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 
     res.json({
@@ -96,7 +88,6 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// Get current user (protected)
 const authMiddleware = require('../middleware/auth');
 router.get('/me', authMiddleware, async (req, res) => {
   try {
@@ -116,7 +107,6 @@ router.get('/me', authMiddleware, async (req, res) => {
   }
 });
 
-// Logout (client-side, but endpoint for consistency)
 router.post('/logout', (req, res) => {
   res.json({ success: true, message: 'Logged out successfully' });
 });

@@ -6,7 +6,6 @@ const ASSEMBLYAI_API_KEY = process.env.ASSEMBLYAI_API_KEY;
 const ASSEMBLYAI_UPLOAD_URL = 'https://api.assemblyai.com/v2/upload';
 const ASSEMBLYAI_TRANSCRIPT_URL = 'https://api.assemblyai.com/v2/transcript';
 
-// Helper function to retry API calls with exponential backoff
 async function retryRequest(requestFn, maxRetries = 3, initialDelay = 1000) {
   let lastError;
   
@@ -16,7 +15,6 @@ async function retryRequest(requestFn, maxRetries = 3, initialDelay = 1000) {
     } catch (error) {
       lastError = error;
       
-      // Check if it's a network error that we should retry
       const isNetworkError = 
         error.code === 'ECONNRESET' ||
         error.code === 'ETIMEDOUT' ||
@@ -30,7 +28,6 @@ async function retryRequest(requestFn, maxRetries = 3, initialDelay = 1000) {
         throw error;
       }
       
-      // Exponential backoff: 1s, 2s, 4s
       const delay = initialDelay * Math.pow(2, attempt);
       console.log(`  ⚠️  Network error (attempt ${attempt + 1}/${maxRetries}), retrying in ${delay}ms...`);
       await new Promise(resolve => setTimeout(resolve, delay));
@@ -48,7 +45,6 @@ async function transcribe(audioPath) {
       throw new Error('ASSEMBLYAI_API_KEY not set in .env file');
     }
 
-    // Upload audio file
     console.log('  → Uploading audio file...');
     
     if (!fs.existsSync(audioPath)) {
@@ -102,8 +98,6 @@ async function transcribe(audioPath) {
       throw new Error('Failed to upload audio file to AssemblyAI');
     }
     console.log('  ✅ Audio uploaded');
-
-    // Start transcription with language detection and speaker diarization
     console.log('  → Starting transcription with language detection and speaker diarization...');
     const transcriptResponse = await retryRequest(() =>
       axios.post(
@@ -111,7 +105,7 @@ async function transcribe(audioPath) {
         {
           audio_url: uploadUrl,
           language_detection: true,
-          speaker_labels: true // Enable speaker diarization
+          speaker_labels: true
         },
         {
           headers: {
@@ -129,7 +123,6 @@ async function transcribe(audioPath) {
     }
     console.log(`  ✅ Transcription job started (ID: ${transcriptId})`);
 
-    // Poll for completion with retry logic
     console.log('  → Waiting for transcription to complete...');
     let status = 'queued';
     let attempts = 0;
@@ -156,7 +149,7 @@ async function transcribe(audioPath) {
 
         status = statusResponse.data.status;
         attempts++;
-        consecutiveNetworkErrors = 0; // Reset counter on success
+        consecutiveNetworkErrors = 0;
 
         if (status === 'processing' || status === 'queued') {
           process.stdout.write('.');
@@ -169,7 +162,6 @@ async function transcribe(audioPath) {
         }
         
         console.log(`  ⚠️  Polling error (${consecutiveNetworkErrors}/${maxConsecutiveErrors}), continuing...`);
-        // Continue polling, don't throw yet
         attempts++;
       }
     }
@@ -183,7 +175,6 @@ async function transcribe(audioPath) {
       throw new Error('Transcription timed out after 10 minutes');
     }
 
-    // Get transcript with retry
     const finalResponse = await retryRequest(() =>
       axios.get(
         `${ASSEMBLYAI_TRANSCRIPT_URL}/${transcriptId}`,
@@ -203,26 +194,20 @@ async function transcribe(audioPath) {
 
     const detectedLanguage = finalResponse.data.language_code || 'en';
     
-    // Get segments with speaker labels
-    // AssemblyAI returns 'utterances' array when speaker_labels is enabled
     const utterances = finalResponse.data.utterances || [];
     
-    // Map speaker labels to readable names (A, B, C -> Agent, Customer, etc.)
     const speakerMap = {};
     if (utterances.length > 0) {
       const uniqueSpeakers = [...new Set(utterances.map(u => u.speaker))].sort();
-      // First speaker is typically Agent, second is Customer/Lead
       uniqueSpeakers.forEach((speaker, idx) => {
         speakerMap[speaker] = idx === 0 ? 'Agent' : 'Customer';
       });
     }
     
-    // Format segments for storage
-    // AssemblyAI returns start/end in milliseconds, convert to seconds
     const formattedSegments = utterances.map(utterance => ({
       speaker: speakerMap[utterance.speaker] || `Speaker ${utterance.speaker}`,
       text: utterance.text || '',
-      start: Math.round((utterance.start || 0) / 1000), // Convert ms to seconds
+      start: Math.round((utterance.start || 0) / 1000),
       end: Math.round((utterance.end || 0) / 1000),
       confidence: utterance.confidence
     }));

@@ -1,11 +1,6 @@
--- VoiceIQ Database Schema
--- Run this SQL in your MySQL database
-
--- Create database (if not exists)
 CREATE DATABASE IF NOT EXISTS voiceiq_db;
 USE voiceiq_db;
 
--- Users table
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   email VARCHAR(255) UNIQUE NOT NULL,
@@ -16,7 +11,6 @@ CREATE TABLE IF NOT EXISTS users (
   INDEX idx_email (email)
 );
 
--- Main calls table
 CREATE TABLE IF NOT EXISTS calls (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -35,7 +29,6 @@ CREATE TABLE IF NOT EXISTS calls (
   INDEX idx_user (user_id)
 );
 
--- Questions/Templates table
 CREATE TABLE IF NOT EXISTS questions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   question_text TEXT NOT NULL,
@@ -44,7 +37,6 @@ CREATE TABLE IF NOT EXISTS questions (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Scores table (one row per question per call)
 CREATE TABLE IF NOT EXISTS scores (
   id INT AUTO_INCREMENT PRIMARY KEY,
   call_id INT NOT NULL,
@@ -58,7 +50,6 @@ CREATE TABLE IF NOT EXISTS scores (
   INDEX idx_call (call_id)
 );
 
--- Insert sample questions
 INSERT INTO questions (question_text, category, is_active) VALUES
 ('Did the agent greet the customer properly?', 'Greeting', TRUE),
 ('Was the agent professional throughout the call?', 'Professionalism', TRUE),
@@ -66,6 +57,5 @@ INSERT INTO questions (question_text, category, is_active) VALUES
 ('Was the agent empathetic and understanding?', 'Empathy', TRUE),
 ('Did the agent provide clear next steps?', 'Follow-up', TRUE);
 
--- Verify tables were created
 SELECT 'Database setup complete!' as message;
 SELECT COUNT(*) as question_count FROM questions;
