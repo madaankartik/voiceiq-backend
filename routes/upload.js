@@ -99,11 +99,19 @@ async function processCall(callId, filePath) {
     console.log('  → Transcribing...');
     const transcriptData = await transcribe(filePath);
     
+    // Store transcript as JSON with segments and plain text
+    const transcriptJson = JSON.stringify({
+      text: transcriptData.text,
+      segments: transcriptData.segments || [],
+      speakerMap: transcriptData.speakerMap || {},
+      language: transcriptData.language
+    });
+    
     await db.query(
       'UPDATE calls SET transcript = $1, status = $2 WHERE id = $3',
-      [transcriptData.text, 'transcribed', callId]
+      [transcriptJson, 'transcribed', callId]
     );
-    console.log('  ✅ Transcription saved');
+    console.log('  ✅ Transcription saved with speaker diarization');
 
     console.log('  → Generating summary...');
     await db.query('UPDATE calls SET status = $1 WHERE id = $2', ['processing', callId]);

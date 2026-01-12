@@ -196,33 +196,16 @@ async function transcribe(audioPath) {
       )
     );
 
-    // Check if response is valid
-    if (!finalResponse || !finalResponse.data) {
-      throw new Error('Invalid response from AssemblyAI API');
-    }
-
-    // Handle case where response might be a string instead of JSON
-    let responseData = finalResponse.data;
-    if (typeof responseData === 'string') {
-      try {
-        responseData = JSON.parse(responseData);
-      } catch (e) {
-        console.log('Transcript is not JSON, treating as plain text');
-        // If it's just text, create a simple response object
-        responseData = { text: responseData };
-      }
-    }
-
-    const transcriptText = responseData.text;
+    const transcriptText = finalResponse.data.text;
     if (!transcriptText || transcriptText.trim().length === 0) {
       throw new Error('No transcript text in response from AssemblyAI');
     }
 
-    const detectedLanguage = responseData.language_code || 'en';
+    const detectedLanguage = finalResponse.data.language_code || 'en';
     
     // Get segments with speaker labels
     // AssemblyAI returns 'utterances' array when speaker_labels is enabled
-    const utterances = responseData.utterances || [];
+    const utterances = finalResponse.data.utterances || [];
     
     // Map speaker labels to readable names (A, B, C -> Agent, Customer, etc.)
     const speakerMap = {};
