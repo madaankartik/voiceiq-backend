@@ -3,6 +3,10 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
+const { OAuth2Client } = require('google-auth-library');
+
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 const JWT_EXPIRES_IN = '24h';
@@ -66,6 +70,10 @@ router.post('/login', async (req, res) => {
 
     const user = users.rows[0];
 
+    if (!user.password) {
+      return res.status(401).json({ error: 'This account uses Google sign-in. Please continue with Google.' });
+    }
+
     const isPasswordValid = await bcrypt.compare(password, user.password);
     if (!isPasswordValid) {
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -85,6 +93,59 @@ router.post('/login', async (req, res) => {
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: 'Failed to login' });
+  }
+});
+
+// Google sign-in / sign-up
+router.post('/google', async (req, res) => {
+  try {
+    const { credential } = req.body;
+
+    if (!credential) {
+      return res.status(400).json({ error: 'Missing Google credential' });
+    }
+    if (!GOOGLE_CLIENT_ID) {
+      console.error('GOOGLE_CLIENT_ID is not set');
+      return res.status(500).json({ error: 'Google sign-in is not configured' });
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken: credential,
+      audience: GOOGLE_CLIENT_ID
+    });
+    const { sub: googleId, email, name, email_verified } = ticket.getPayload();
+
+    if (!email || !email_verified) {
+      return res.status(401).json({ error: 'Google email is not verified' });
+    }
+
+    let result = await db.query(
+      'SELECT id, email, name, google_id FROM users WHERE google_id = $1 OR email = $2 ORDER BY (google_id = $1) DESC NULLS LAST LIMIT 1',
+      [googleId, email]
+    );
+    let user = result.rows[0];
+
+    if (!user) {
+      result = await db.query(
+        'INSERT INTO users (email, name, google_id) VALUES ($1, $2, $3) RETURNING id, email, name',
+        [email, name || null, googleId]
+      );
+      user = result.rows[0];
+    } else if (!user.google_id) {
+      // Existing email/password account: link it to this Google account
+      await db.query('UPDATE users SET google_id = $1 WHERE id = $2', [googleId, user.id]);
+    }
+
+    const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+
+    res.json({
+      success: true,
+      token,
+      user: { id: user.id, email: user.email, name: user.name }
+    });
+  } catch (error) {
+    console.error('Google auth error:', error.message);
+    res.status(401).json({ error: 'Google sign-in failed' });
   }
 });
 
