@@ -29,6 +29,18 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// DB keep-alive check (used by UptimeRobot so Neon never archives)
+const db = require('./config/database');
+app.get('/api/health/db', async (req, res) => {
+  try {
+    await db.query('SELECT 1');
+    res.json({ status: 'ok', db: 'up', timestamp: new Date().toISOString() });
+  } catch (err) {
+    console.error('DB health error:', err.message);
+    res.status(503).json({ status: 'error', db: 'down' });
+  }
+});
+
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📝 Health check: http://localhost:${PORT}/api/health`);
